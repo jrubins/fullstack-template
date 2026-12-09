@@ -222,6 +222,10 @@ against it with `DATABASE_URL=<neon url> pnpm db:migrate`.
 
 Vercel uses Node 26 from the `engines` field in each package.json.
 
+Both `vercel.json` files turn off Vercel's own deploy-on-push (`git.deploymentEnabled`),
+because the Infrastructure workflow deploys after Terraform and migrations. If you set things
+up by hand without that workflow, remove that line from both files so pushes deploy again.
+
 ## Using this as a GitHub template
 
 1. On GitHub: **Settings → General → Template repository**. New repos then come from

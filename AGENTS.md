@@ -24,6 +24,8 @@ A change is done when **`pnpm check` and `pnpm e2e` pass** and:
 - UI changes are checked visually: look at the screenshots `pnpm e2e` saves in
   `apps/e2e/screenshots/`
 - any change to `packages/db/src/contract.prisma` has an emitted contract and a planned migration
+  that the currently deployed code can live with: migrations run before the new code deploys
+  (add a column now, drop the old one in a later change)
 - new environment variables are in `.env.example`, validated in config, and, if production
   needs them, set in `infra/vercel.tf`
 - anything that needs a manual step outside the repo (a dashboard setting, a new token or
