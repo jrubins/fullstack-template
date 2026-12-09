@@ -25,12 +25,16 @@ Replace `<owner>/<repo>` and `<project>` (your `project_name`) in the links belo
       `CHANGE-ME/terraform.tfstate`). Copy your **Account ID** from the R2 overview page.
 - [ ] **Vercel**: [sign up](https://vercel.com/signup) with GitHub, then
       [install the Vercel GitHub app](https://github.com/apps/vercel/installations/new) on
-      `<owner>/<repo>` only.
+      `<owner>/<repo>` only. Copy the **Team ID** (`team_...`) from
+      [Team Settings → General](https://vercel.com/account) into `vercel_team_id` in
+      `infra/terraform.tfvars`. Every account has one, Hobby included.
 - [ ] **API address in `apps/web/vercel.json`**: replace `<project>` in the `/api/:path*`
       rewrite with your project name, or with the API's real address once the first apply
       prints `api_url` (Vercel adds a suffix when the plain name is taken). The browser reaches
       the API only through this rewrite, so the session cookie stays first-party.
 - [ ] **Neon**: [sign up](https://console.neon.tech/signup). Terraform creates the project.
+      Copy the **Organization ID** (`org-...`) from your organization's **Settings → General**
+      into `neon_org_id` in `infra/terraform.tfvars`.
 - [ ] **Sentry**: [sign up](https://sentry.io/signup/), then copy the **Organization Slug** from
       [Settings → General Settings](https://sentry.io/settings/) into `sentry_organization` in
       `infra/terraform.tfvars`.

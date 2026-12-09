@@ -36,9 +36,12 @@ variable "required_status_checks" {
 # --- Vercel ---
 
 variable "vercel_team_id" {
-  description = "Vercel team ID (team_...). Null for a personal (Hobby) account."
+  description = "Vercel team ID (team_...). Every Vercel account has one, Hobby included; without it the provider fails with \"Unexpected Identity Change\"."
   type        = string
-  default     = null
+  validation {
+    condition     = startswith(var.vercel_team_id, "team_")
+    error_message = "Set vercel_team_id to your Vercel team ID (team_...), from Team Settings > General."
+  }
 }
 
 variable "vercel_function_region" {
@@ -62,9 +65,12 @@ variable "api_url" {
 # --- Neon ---
 
 variable "neon_org_id" {
-  description = "Neon organization ID (org-...). Null: the API key's default organization."
+  description = "Neon organization ID (org-...). Neon requires it when creating a project with a personal API key."
   type        = string
-  default     = null
+  validation {
+    condition     = startswith(var.neon_org_id, "org-")
+    error_message = "Set neon_org_id to your Neon organization ID (org-...), from Organization settings."
+  }
 }
 
 variable "neon_region" {

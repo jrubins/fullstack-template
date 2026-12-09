@@ -4,6 +4,8 @@ project_name        = "CHANGE-ME"        # base name for Vercel, Neon and Sentry
 github_owner        = "CHANGE-ME"        # GitHub user or organization
 github_repository   = "CHANGE-ME"        # this repository's name
 sentry_organization = "CHANGE-ME"        # Sentry organization slug
+vercel_team_id      = "team_CHANGE-ME"   # Vercel: Team Settings > General > Team ID
+neon_org_id         = "org-CHANGE-ME"    # Neon: Organization settings > General
 workos_client_id    = "client_CHANGE-ME" # WorkOS: Developer > API Keys
 authkit_domain      = "https://CHANGE-ME.authkit.app"
 # After your first sign-in, add your WorkOS user ID to lock the app to you:
