@@ -23,13 +23,17 @@ the state bucket for now; DNS comes in when there's a custom domain.
 
 - **Pull request touching `infra/`:** `fmt`, `validate` and `plan`. The plan appears in the
   run's summary.
-- **Push to `main`** touching `infra/` or `packages/db/migrations/`, or a manual run: `apply`,
-  then migrations against Neon. The migration step uses the direct connection, not the pooler.
-- **Vercel** deploys both projects itself on every push to `main`, through its GitHub app.
-  Preview deployments are off because they would share the production database.
+- **Every push to `main`**, or a manual run: `apply`, then migrations against Neon, then
+  `deploy`, which deploys that commit to both Vercel projects (the API first) and waits until
+  they're live. Apply and migrations do nothing when nothing changed. The migration step uses
+  the direct connection, not the pooler.
+- **Vercel** doesn't deploy on push itself: `git.deploymentEnabled` is off in both
+  `vercel.json` files, so a build never starts before its environment variables are set or its
+  migrations have run. If apply or a migration fails, nothing is deployed. Preview deployments
+  are off because they would share the production database.
 
-Migrations and the Vercel deploy start at the same time. Keep migrations backward compatible,
-so the old code keeps working until the new code is live (add first, remove later).
+Migrations run while the previous code is still live. Keep them backward compatible, so the
+old code keeps working until the new code is deployed (add first, remove later).
 
 ## One-time setup and manual steps
 

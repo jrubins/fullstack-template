@@ -1,14 +1,16 @@
 name: Infrastructure
 
-# Terraform in infra/: plan on pull requests, apply on the production branch, then apply
-# database migrations to Neon. State is in a Cloudflare R2 bucket.
+# Terraform in infra/: plan on pull requests. On every push to the production branch: apply,
+# then database migrations to Neon, then deploy both Vercel projects. Vercel doesn't deploy on
+# push itself (git.deploymentEnabled in each vercel.json), so a build never starts before its
+# environment variables are set or its migrations have run. State is in a Cloudflare R2 bucket.
 # Every job is skipped until the TF_STATE_BUCKET repository variable is set (infra/README.md).
 on:
   pull_request:
     paths: ['infra/**', '.github/workflows/infra.yml']
+  # Every push: it deploys the app. Apply and migrations are no-ops when nothing changed.
   push:
     branches: [main]
-    paths: ['infra/**', 'packages/db/migrations/**', '.github/workflows/infra.yml']
   workflow_dispatch:
 
 concurrency:
@@ -71,6 +73,9 @@ jobs:
     timeout-minutes: 20
     outputs:
       neon_project_id: ${{ steps.outputs.outputs.neon_project_id }}
+      vercel_team_id: ${{ steps.outputs.outputs.vercel_team_id }}
+      vercel_web_project: ${{ steps.outputs.outputs.vercel_web_project }}
+      vercel_api_project: ${{ steps.outputs.outputs.vercel_api_project }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,7 +93,13 @@ jobs:
       - run: terraform init -backend-config="bucket=$TF_STATE_BUCKET"
       - run: terraform apply -auto-approve
       - id: outputs
-        run: echo "neon_project_id=$(terraform output -raw neon_project_id)" >> "$GITHUB_OUTPUT"
+        run: |
+          {
+            echo "neon_project_id=$(terraform output -raw neon_project_id)"
+            echo "vercel_team_id=$(terraform output -raw vercel_team_id)"
+            echo "vercel_web_project=$(terraform output -json vercel_web_project)"
+            echo "vercel_api_project=$(terraform output -json vercel_api_project)"
+          } >> "$GITHUB_OUTPUT"
 
   migrate:
     needs: apply
@@ -118,3 +129,54 @@ jobs:
           echo "::add-mask::$DATABASE_URL"
           export DATABASE_URL
           pnpm db:migrate
+
+  # Deploys this exact commit once its infrastructure and migrations are in place: the API
+  # first, so the new web app never calls an API that is older than it.
+  deploy:
+    needs: [apply, migrate]
+    # Production deploys only from the production branch, also for manual runs.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    env:
+      TEAM_ID: ${{ needs.apply.outputs.vercel_team_id }}
+      WEB_PROJECT: ${{ needs.apply.outputs.vercel_web_project }}
+      API_PROJECT: ${{ needs.apply.outputs.vercel_api_project }}
+      REPO_OWNER: ${{ github.repository_owner }}
+      REPO_NAME: ${{ github.event.repository.name }}
+      REF: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Deploy the API, then the web app
+        run: |
+          query=""
+          if [ -n "$TEAM_ID" ]; then query="?teamId=$TEAM_ID"; fi
+
+          deploy() {
+            local project="$1" body id state
+            body="$(jq -n --argjson p "$project" --arg owner "$REPO_OWNER" --arg repo "$REPO_NAME" \
+              --arg ref "$REF" --arg sha "$SHA" '{
+                name: $p.name, project: $p.id, target: "production",
+                gitSource: { type: "github", org: $owner, repo: $repo, ref: $ref, sha: $sha }
+              }')"
+            id="$(curl -fsS -X POST "https://api.vercel.com/v13/deployments$query" \
+              -H "Authorization: Bearer $VERCEL_API_TOKEN" -H 'Content-Type: application/json' \
+              -d "$body" | jq -r .id)"
+            echo "$(jq -r .name <<< "$project"): deployment $id"
+            # Wait until it's live, so a failed build fails this job.
+            while :; do
+              state="$(curl -fsS "https://api.vercel.com/v13/deployments/$id$query" \
+                -H "Authorization: Bearer $VERCEL_API_TOKEN" | jq -r .readyState)"
+              case "$state" in
+                READY) echo "  ready"; return 0 ;;
+                ERROR | CANCELED) echo "::error::Vercel deployment $id ended in $state"; return 1 ;;
+              esac
+              sleep 10
+            done
+          }
+
+          deploy "$API_PROJECT"
+          deploy "$WEB_PROJECT"
